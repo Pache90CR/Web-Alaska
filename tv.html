@@ -1,0 +1,709 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="tv-version" content="2026-12-18.2">
+<title>Menú Alaska en la TV</title>
+<!--
+    El menú del Bar Restaurante Alaska para las pantallas.
+    · tv.html                      → pantalla completa que pasa por todo el menú sin parar (para abrirla en el navegador de la TV).
+    · tv.html?modo=anuncio&…       → un anuncio de unos segundos; lo abre la app «Menú TV Alaska» encima de lo que se esté viendo.
+      estilo=franja|completa · seg=25 (segundos) · transp=15 (0–60 %, transparencia del fondo) · turno=N (qué parte del menú toca)
+      cats=comidas,bocas (vacío = todo; «ofertas» = ofertas y promos)
+    Lee los mismos platos del menú en línea: solo salen los disponibles y los que no son «solo Control».
+-->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@500;600&family=Barlow+Condensed:wght@600;700&display=swap">
+<style>
+    :root {
+        --navy: #0C1626;
+        --navy-2: #15243C;
+        --crema: #F4F1EA;
+        --oro: #D4AF37;
+        --gris: #A3AEC0;
+        --oferta: #EF4444;
+        --fondo-alfa: .85;              /* 1 − transparencia (la pone el JS) */
+        --cond: 'Barlow Condensed', 'Roboto Condensed', Roboto, 'Arial Narrow', sans-serif;
+        --texto: 'Barlow', Roboto, 'Segoe UI', sans-serif;
+        --entra: cubic-bezier(.2, .8, .2, 1);
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: transparent; color: var(--crema);
+        font-family: var(--texto); -webkit-font-smoothing: antialiased; }
+    body.opaco { background: var(--navy); }
+    .oculto { display: none !important; }
+    img { display: block; }
+    .precio, .num { font-variant-numeric: tabular-nums; }
+    .f-cat, .f-nombre, .f-precio, .c-local, .c-titulo, .c-lista, .c-pie-foto .n, .c-pie-foto .precio, .c-sigue, .marca-promo, .foto .inicial { font-stretch: 82%; }
+
+    /* ======================= Franja (la ventana de la app ocupa solo la franja de abajo) ======================= */
+    #franja { position: fixed; inset: 0; display: grid; grid-template-columns: 100vh 1fr 92vh; align-items: stretch;
+        background: rgba(12, 22, 38, var(--fondo-alfa)); transform: translateY(105%); transition: transform .7s var(--entra); }
+    #franja.dentro { transform: translateY(0); }
+    #franja.fuera { transform: translateY(105%); transition-duration: .6s; transition-timing-function: ease-in; }
+    /* La raya dorada de arriba entra como en las transmisiones deportivas */
+    #franja::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 2.4vh; background: var(--oro);
+        transform: scaleX(0); transform-origin: left; transition: transform .9s .25s var(--entra); }
+    #franja.dentro::before { transform: scaleX(1); }
+    .f-marca { display: flex; align-items: center; justify-content: center; background: var(--navy-2); }
+    .f-marca img { width: 78vh; height: 78vh; }
+    .f-escenario { position: relative; overflow: hidden; }
+    .f-plato { position: absolute; inset: 0; display: grid; grid-template-columns: 78vh 1fr auto; align-items: center; gap: 0 6vh;
+        padding: 0 7vh 0 8vh; opacity: 0; transform: translateX(6%); transition: opacity .45s ease, transform .6s var(--entra); }
+    .f-plato.ve { opacity: 1; transform: translateX(0); }
+    .f-plato.se-va { opacity: 0; transform: translateX(-5%); transition-duration: .35s, .45s; }
+    .foto { position: relative; overflow: hidden; border-radius: 3vh; background: var(--navy-2); }
+    .f-plato > .foto { width: 78vh; height: 78vh; grid-row: 1; grid-column: 1; }
+    /* Cada parte en su lugar fijo (las fotos de acompañamientos se ponen encima del nombre y el precio, en la misma fila) */
+    .f-plato > .f-texto { grid-row: 1; grid-column: 2; }
+    .f-plato > .f-precio { grid-row: 1; grid-column: 3; }
+    .foto img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transform-origin: 50% 55%; }
+    .ve > .foto img, .foto.destacada img { animation: acercar var(--dur, 6s) linear both; }
+    @keyframes acercar { from { transform: scale(1); } to { transform: scale(1.09); } }
+    .foto .inicial { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-family: var(--cond);
+        font-weight: 700; color: var(--oro); font-size: 42vh; }
+    .f-texto { min-width: 0; }
+    .f-cat { font-family: var(--cond); font-weight: 600; font-size: 13vh; color: var(--oro); line-height: 1.1; }
+    .f-nombre { font-family: var(--cond); font-weight: 700; font-size: 27vh; line-height: 1.02; margin: 1vh 0 1.5vh;
+        white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .f-desc { font-size: 10.5vh; color: var(--gris); line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .f-precio { text-align: right; }
+    .f-precio .precio { font-family: var(--cond); font-weight: 700; font-size: 34vh; line-height: 1; color: var(--oro); white-space: nowrap; }
+    .f-precio .antes { font-family: var(--cond); font-size: 13vh; color: var(--gris); text-decoration: line-through; }
+    .marca-promo { display: inline-block; margin-top: 2vh; padding: 1.2vh 3.4vh; border-radius: 99vh; font-family: var(--cond); font-weight: 700;
+        font-size: 12vh; line-height: 1.15; background: var(--oferta); color: #fff; white-space: nowrap; }
+    .f-qr { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3vh; background: var(--navy-2); padding: 6vh 4vh; }
+    .f-qr svg { width: 58vh; height: 58vh; border-radius: 1.5vh; }
+    .f-qr p { margin: 0; font-size: 9.5vh; line-height: 1.15; text-align: center; color: var(--crema); font-weight: 600; }
+    /* Cuánto falta para que se quite el anuncio */
+    .f-tiempo { position: absolute; left: 0; right: 0; bottom: 0; height: 2.2vh; background: rgba(212, 175, 55, .25); }
+    .f-tiempo i { display: block; height: 100%; background: var(--oro); transform-origin: left; transform: scaleX(1); }
+
+    /* ======================= Pantalla completa (anuncio grande y modo pantalla) ======================= */
+    #completa { position: fixed; inset: 0; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; grid-template-columns: minmax(0, 1fr); padding: 4.5vh 5vw 4vh;
+        background: rgba(12, 22, 38, var(--fondo-alfa)); opacity: 0; transition: opacity .6s ease; }
+    #completa.dentro { opacity: 1; }
+    #completa.fuera { opacity: 0; transition-duration: .5s; }
+    .c-cabeza { display: flex; align-items: center; gap: 2.4vw; }
+    .c-cabeza img { width: 12vh; height: 12vh; }
+    .c-local { font-family: var(--cond); font-weight: 600; font-size: 4.6vh; color: var(--gris); line-height: 1.1; }
+    .c-qr { margin-left: auto; display: flex; align-items: center; gap: 1.6vw; }
+    .c-qr p { margin: 0; font-size: 2.7vh; line-height: 1.25; text-align: right; font-weight: 600; max-width: 26vh; }
+    .c-qr svg { width: 14vh; height: 14vh; border-radius: .6vh; flex-shrink: 0; }
+    .c-cuerpo { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, .95fr); gap: 4vw; align-items: center; min-height: 0; padding-top: 2vh; }
+    .c-titulo { font-family: var(--cond); font-weight: 700; font-size: 9vh; line-height: 1; margin: 0 0 3vh; color: var(--crema); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .c-titulo::after { content: ''; display: block; width: 12vh; height: .8vh; margin-top: 2vh; background: var(--oro); }
+    .c-lista { list-style: none; margin: 0; padding: 0; position: relative; }
+    .c-lista li { position: relative; display: flex; align-items: baseline; gap: 1.2vw; padding: 1vh 0 1vh 2.2vw; font-size: 4.3vh;
+        line-height: 1.15; color: rgba(244, 241, 234, .74); transition: color .4s ease; }
+    .c-lista li .n { font-family: var(--cond); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+    .c-lista li .puntos { flex: 1; min-width: 3vw; border-bottom: .45vh dotted rgba(163, 174, 192, .45); transform: translateY(-1vh); }
+    .c-lista li .precio { font-family: var(--cond); font-weight: 700; white-space: nowrap; }
+    .c-lista li .marca-promo { margin: 0 0 0 .8vw; font-size: 2.8vh; padding: .5vh 1.4vh; align-self: center; }
+    .c-lista li.activo { color: var(--crema); }
+    .c-lista li.activo .precio { color: var(--oro); }
+    /* La barrita dorada que marca el plato de la foto: se mueve de uno a otro */
+    .c-marcador { position: absolute; left: 0; top: 0; width: .8vw; border-radius: 1vh; background: var(--oro);
+        transition: transform .55s var(--entra), height .55s var(--entra); }
+    .c-foto { position: relative; min-width: 0; display: flex; flex-direction: column; justify-content: center; align-items: stretch; }
+    .c-foto .marco { position: relative; height: 47vh; aspect-ratio: 4 / 3; max-width: 100%; margin-left: auto; }
+    .c-foto .foto { position: absolute; inset: 0; border-radius: 2.4vh; opacity: 0; transition: opacity .7s ease; }
+    .c-foto .foto.destacada { opacity: 1; }
+    .c-foto .foto .inicial { font-size: 26vh; }
+    .c-pie-foto { display: flex; align-items: baseline; justify-content: space-between; gap: 2vw; margin: 2.4vh 0 0 auto; min-height: 10vh; min-width: 0; width: calc(47vh * 4 / 3); max-width: 100%; }
+    .c-pie-foto .n { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-family: var(--cond); font-weight: 700; font-size: 5.6vh; line-height: 1.05; }
+    .c-pie-foto .d { display: block; font-family: var(--texto); font-weight: 500; font-size: 2.7vh; color: var(--gris); margin-top: .8vh;
+        white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .c-pie-foto .precio { font-family: var(--cond); font-weight: 700; font-size: 7vh; color: var(--oro); white-space: nowrap; flex-shrink: 0; }
+    .c-pie { display: flex; align-items: center; gap: 2vw; padding-top: 2.4vh; }
+    .c-tiempo { flex: 1; height: .7vh; background: rgba(212, 175, 55, .22); border-radius: 1vh; overflow: hidden; }
+    .c-tiempo i { display: block; height: 100%; background: var(--oro); transform-origin: left; transform: scaleX(1); }
+    .c-sigue { font-family: var(--cond); font-weight: 600; font-size: 3.4vh; color: var(--gris); white-space: nowrap; }
+    #aviso { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: 10vh;
+        font-family: var(--cond); font-size: 6vh; color: var(--gris); }
+
+    /* Acompañamientos u opciones del plato: el título y las fichas, hasta en 2 líneas.
+       Lo que no cabe se cuenta en «+2 más» (lo hace ajustarOpciones) */
+    .opc-t { font-family: var(--cond); font-weight: 600; font-stretch: 82%; color: var(--oro); white-space: nowrap; }
+    .opc-l { position: relative; display: flex; flex-wrap: wrap; align-content: flex-start; overflow: hidden; min-width: 0; }
+    .opc { flex-shrink: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; line-height: 1;
+        border-radius: 99vh; color: var(--crema); border-style: solid; border-color: rgba(244, 241, 234, .34); background: rgba(244, 241, 234, .08); }
+    .opc b { font-weight: 600; color: var(--oro); margin-left: .4em; }
+    .opc.mas { color: var(--gris); background: none; border-style: dashed; }
+    /* Franja: la fila va debajo del nombre y del precio, con el título a la izquierda */
+    .f-plato.con-opc { grid-template-rows: auto auto; align-content: center; }
+    .f-plato.con-opc > .foto { grid-row: 1 / span 2; }
+    .f-plato.con-opc .f-texto, .f-plato.con-opc .f-precio { grid-row: 1; }
+    .f-opc { grid-row: 2; grid-column: 2 / 4; display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 2.4vh; align-items: start; margin-top: 3vh; }
+    .f-opc .opc-t { font-size: 10vh; line-height: 12.6vh; }
+    .f-opc .opc-l { gap: 1.6vh 1.8vh; }
+    .f-opc .opc { font-size: 8.6vh; padding: 1.5vh 3.4vh 1.7vh; border-width: .4vh; }
+    /* Franja, plato con acompañamientos con foto: después del plato, el nombre y el precio dejan su lugar a las fotos */
+    .f-texto, .f-precio { transition: opacity .35s ease, transform .5s var(--entra); }
+    .f-acomp { grid-row: 1; grid-column: 2 / 4; align-self: center; min-width: 0; opacity: 0; transform: translateX(4%);
+        transition: opacity .45s ease .15s, transform .6s var(--entra) .15s; }
+    .f-plato.fase-b .f-texto, .f-plato.fase-b .f-precio { opacity: 0; transform: translateX(-3%); }
+    .f-plato.fase-b .f-acomp { opacity: 1; transform: none; }
+    .f-acomp .opc-t { font-size: 10vh; line-height: 1.1; margin-bottom: 2.2vh; }
+    .f-acomp-l { position: relative; display: flex; gap: 3.2vh; overflow: hidden; }
+    .acomp { flex-shrink: 0; width: 62vh; }
+    .acomp .foto { width: 62vh; height: 48vh; border-radius: 2.4vh; }
+    .acomp .foto .inicial { font-size: 24vh; }
+    .acomp-n { margin-top: 1.2vh; font-weight: 600; font-size: 8vh; line-height: 1.1; overflow: hidden; text-overflow: ellipsis;
+        display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+    .acomp-p { position: absolute; top: 1.6vh; right: 1.6vh; padding: .9vh 2.2vh; border-radius: 99vh; background: var(--oro); color: var(--navy);
+        font-family: var(--cond); font-weight: 700; font-stretch: 82%; font-size: 8vh; line-height: 1.05; }
+    .acomp.mas .foto { background: none; border: .4vh dashed rgba(163, 174, 192, .5); }
+    .acomp.mas .inicial { color: var(--gris); font-size: 18vh; }
+    .acomp.mas .acomp-n { color: var(--gris); }
+    /* Pantalla completa: debajo del nombre del plato destacado, con el título arriba */
+    .c-opc { margin-top: 1.6vh; }
+    .c-opc .opc-t { display: block; font-size: 2.6vh; line-height: 1.2; margin-bottom: .9vh; }
+    .c-opc .opc-l { gap: .8vh .5vw; }
+    .c-opc .opc { font-size: 2.3vh; padding: .55vh .85vw .7vh; border-width: .15vh; }
+
+    /* Pantalla completa, plato con acompañamientos con foto: las fotos llenan el marco de la foto del plato */
+    .c-acomp { position: absolute; inset: 0; display: grid; gap: 1.2vh; opacity: 0; transition: opacity .6s ease; }
+    .c-acomp.activo { opacity: 1; }
+    .c-cuadro { position: relative; overflow: hidden; border-radius: 1.8vh; background: var(--navy-2); min-width: 0; min-height: 0; }
+    .c-cuadro .foto { position: absolute; inset: 0; border-radius: 0; opacity: 1; }
+    .c-cuadro .foto .inicial { font-size: 9vh; }
+    .c-cuadro-n { position: absolute; left: 0; right: 0; bottom: 0; padding: 6vh 1.6vh 1.3vh; background: linear-gradient(rgba(12, 22, 38, 0), rgba(12, 22, 38, .92) 70%);
+        font-family: var(--cond); font-weight: 700; font-stretch: 82%; font-size: 3vh; line-height: 1.06; overflow: hidden; text-overflow: ellipsis;
+        display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+    .c-cuadro-p { position: absolute; top: 1.2vh; right: 1.2vh; padding: .5vh 1.3vh; border-radius: 99vh; background: var(--oro); color: var(--navy);
+        font-family: var(--cond); font-weight: 700; font-stretch: 82%; font-size: 2.6vh; line-height: 1.1; }
+    .c-cuadro.mas { display: flex; align-items: center; justify-content: center; background: none; border: .2vh dashed rgba(163, 174, 192, .5);
+        font-family: var(--cond); font-weight: 700; font-stretch: 82%; font-size: 4vh; color: var(--gris); }
+    .c-pie-foto .d.acomp-d { color: var(--oro); font-family: var(--cond); font-weight: 600; font-stretch: 82%; font-size: 3.2vh; }
+
+    @media (prefers-reduced-motion: reduce) {
+        #franja, .f-plato, #completa, .c-marcador, .f-texto, .f-precio, .f-acomp, .c-acomp { transition-duration: .01s !important; transition-delay: 0s !important; }
+        .ve .foto img, .foto.destacada img { animation: none; }
+    }
+</style>
+</head>
+<body>
+<div id="franja" class="oculto" aria-live="polite">
+    <div class="f-marca"><img src="tv-logo.webp" alt="Bar Restaurante Alaska"></div>
+    <div class="f-escenario" id="f-escenario"></div>
+    <div class="f-qr"><svg viewBox="-2 -2 33 33" shape-rendering="crispEdges" aria-label="Código QR del menú en línea"><rect x="-2" y="-2" width="33" height="33" fill="#F4F1EA"/><path fill="#0C1626" d="M0 0h7v1h-7zM10 0h1v1h-1zM13 0h3v1h-3zM19 0h1v1h-1zM22 0h7v1h-7zM0 1h1v1h-1zM6 1h1v1h-1zM8 1h2v1h-2zM11 1h2v1h-2zM15 1h5v1h-5zM22 1h1v1h-1zM28 1h1v1h-1zM0 2h1v1h-1zM2 2h3v1h-3zM6 2h1v1h-1zM9 2h1v1h-1zM11 2h2v1h-2zM15 2h2v1h-2zM20 2h1v1h-1zM22 2h1v1h-1zM24 2h3v1h-3zM28 2h1v1h-1zM0 3h1v1h-1zM2 3h3v1h-3zM6 3h1v1h-1zM9 3h2v1h-2zM14 3h3v1h-3zM18 3h1v1h-1zM22 3h1v1h-1zM24 3h3v1h-3zM28 3h1v1h-1zM0 4h1v1h-1zM2 4h3v1h-3zM6 4h1v1h-1zM8 4h2v1h-2zM14 4h2v1h-2zM18 4h2v1h-2zM22 4h1v1h-1zM24 4h3v1h-3zM28 4h1v1h-1zM0 5h1v1h-1zM6 5h1v1h-1zM9 5h1v1h-1zM12 5h2v1h-2zM15 5h2v1h-2zM19 5h1v1h-1zM22 5h1v1h-1zM28 5h1v1h-1zM0 6h7v1h-7zM8 6h1v1h-1zM10 6h1v1h-1zM12 6h1v1h-1zM14 6h1v1h-1zM16 6h1v1h-1zM18 6h1v1h-1zM20 6h1v1h-1zM22 6h7v1h-7zM10 7h2v1h-2zM13 7h3v1h-3zM17 7h1v1h-1zM19 7h2v1h-2zM0 8h1v1h-1zM2 8h1v1h-1zM4 8h1v1h-1zM6 8h1v1h-1zM10 8h5v1h-5zM16 8h3v1h-3zM24 8h1v1h-1zM27 8h1v1h-1zM0 9h2v1h-2zM3 9h1v1h-1zM5 9h1v1h-1zM8 9h1v1h-1zM12 9h1v1h-1zM16 9h1v1h-1zM20 9h3v1h-3zM25 9h1v1h-1zM28 9h1v1h-1zM4 10h4v1h-4zM11 10h3v1h-3zM16 10h2v1h-2zM21 10h2v1h-2zM24 10h1v1h-1zM26 10h3v1h-3zM3 11h3v1h-3zM8 11h3v1h-3zM12 11h6v1h-6zM19 11h1v1h-1zM23 11h2v1h-2zM27 11h1v1h-1zM0 12h2v1h-2zM3 12h2v1h-2zM6 12h1v1h-1zM10 12h2v1h-2zM14 12h4v1h-4zM19 12h2v1h-2zM22 12h1v1h-1zM25 12h1v1h-1zM27 12h2v1h-2zM1 13h1v1h-1zM3 13h1v1h-1zM5 13h1v1h-1zM7 13h5v1h-5zM16 13h1v1h-1zM20 13h1v1h-1zM22 13h1v1h-1zM25 13h1v1h-1zM28 13h1v1h-1zM3 14h2v1h-2zM6 14h2v1h-2zM9 14h5v1h-5zM18 14h1v1h-1zM23 14h1v1h-1zM25 14h1v1h-1zM27 14h2v1h-2zM3 15h1v1h-1zM8 15h1v1h-1zM10 15h1v1h-1zM15 15h1v1h-1zM17 15h2v1h-2zM20 15h1v1h-1zM23 15h1v1h-1zM25 15h1v1h-1zM27 15h1v1h-1zM0 16h1v1h-1zM3 16h4v1h-4zM9 16h2v1h-2zM16 16h2v1h-2zM20 16h1v1h-1zM22 16h1v1h-1zM25 16h1v1h-1zM27 16h2v1h-2zM1 17h4v1h-4zM8 17h1v1h-1zM12 17h2v1h-2zM15 17h2v1h-2zM20 17h1v1h-1zM22 17h1v1h-1zM25 17h2v1h-2zM28 17h1v1h-1zM0 18h1v1h-1zM3 18h1v1h-1zM5 18h2v1h-2zM9 18h1v1h-1zM11 18h1v1h-1zM14 18h1v1h-1zM17 18h1v1h-1zM20 18h1v1h-1zM22 18h3v1h-3zM27 18h2v1h-2zM1 19h1v1h-1zM3 19h3v1h-3zM9 19h10v1h-10zM20 19h2v1h-2zM23 19h1v1h-1zM25 19h1v1h-1zM27 19h1v1h-1zM0 20h1v1h-1zM3 20h2v1h-2zM6 20h1v1h-1zM8 20h1v1h-1zM11 20h2v1h-2zM14 20h11v1h-11zM8 21h1v1h-1zM14 21h1v1h-1zM19 21h2v1h-2zM24 21h1v1h-1zM26 21h3v1h-3zM0 22h7v1h-7zM12 22h2v1h-2zM16 22h2v1h-2zM19 22h2v1h-2zM22 22h1v1h-1zM24 22h2v1h-2zM27 22h2v1h-2zM0 23h1v1h-1zM6 23h1v1h-1zM9 23h2v1h-2zM17 23h4v1h-4zM24 23h2v1h-2zM28 23h1v1h-1zM0 24h1v1h-1zM2 24h3v1h-3zM6 24h1v1h-1zM8 24h1v1h-1zM10 24h1v1h-1zM12 24h1v1h-1zM16 24h1v1h-1zM20 24h5v1h-5zM27 24h2v1h-2zM0 25h1v1h-1zM2 25h3v1h-3zM6 25h1v1h-1zM11 25h1v1h-1zM13 25h1v1h-1zM16 25h5v1h-5zM23 25h2v1h-2zM26 25h3v1h-3zM0 26h1v1h-1zM2 26h3v1h-3zM6 26h1v1h-1zM8 26h1v1h-1zM10 26h4v1h-4zM17 26h1v1h-1zM20 26h1v1h-1zM23 26h3v1h-3zM28 26h1v1h-1zM0 27h1v1h-1zM6 27h1v1h-1zM11 27h3v1h-3zM15 27h4v1h-4zM20 27h2v1h-2zM23 27h1v1h-1zM27 27h1v1h-1zM0 28h7v1h-7zM8 28h5v1h-5zM14 28h1v1h-1zM16 28h2v1h-2zM19 28h3v1h-3zM24 28h2v1h-2zM27 28h2v1h-2z"/></svg><p>Pide desde<br>tu celular</p></div>
+    <div class="f-tiempo"><i id="f-tiempo"></i></div>
+</div>
+
+<div id="completa" class="oculto" aria-live="polite">
+    <div class="c-cabeza">
+        <img src="tv-logo.webp" alt="">
+        <div class="c-local">Bar Restaurante Alaska</div>
+        <div class="c-qr"><p>Escanea y pide desde tu celular</p><svg viewBox="-2 -2 33 33" shape-rendering="crispEdges" aria-label="Código QR del menú en línea"><rect x="-2" y="-2" width="33" height="33" fill="#F4F1EA"/><path fill="#0C1626" d="M0 0h7v1h-7zM10 0h1v1h-1zM13 0h3v1h-3zM19 0h1v1h-1zM22 0h7v1h-7zM0 1h1v1h-1zM6 1h1v1h-1zM8 1h2v1h-2zM11 1h2v1h-2zM15 1h5v1h-5zM22 1h1v1h-1zM28 1h1v1h-1zM0 2h1v1h-1zM2 2h3v1h-3zM6 2h1v1h-1zM9 2h1v1h-1zM11 2h2v1h-2zM15 2h2v1h-2zM20 2h1v1h-1zM22 2h1v1h-1zM24 2h3v1h-3zM28 2h1v1h-1zM0 3h1v1h-1zM2 3h3v1h-3zM6 3h1v1h-1zM9 3h2v1h-2zM14 3h3v1h-3zM18 3h1v1h-1zM22 3h1v1h-1zM24 3h3v1h-3zM28 3h1v1h-1zM0 4h1v1h-1zM2 4h3v1h-3zM6 4h1v1h-1zM8 4h2v1h-2zM14 4h2v1h-2zM18 4h2v1h-2zM22 4h1v1h-1zM24 4h3v1h-3zM28 4h1v1h-1zM0 5h1v1h-1zM6 5h1v1h-1zM9 5h1v1h-1zM12 5h2v1h-2zM15 5h2v1h-2zM19 5h1v1h-1zM22 5h1v1h-1zM28 5h1v1h-1zM0 6h7v1h-7zM8 6h1v1h-1zM10 6h1v1h-1zM12 6h1v1h-1zM14 6h1v1h-1zM16 6h1v1h-1zM18 6h1v1h-1zM20 6h1v1h-1zM22 6h7v1h-7zM10 7h2v1h-2zM13 7h3v1h-3zM17 7h1v1h-1zM19 7h2v1h-2zM0 8h1v1h-1zM2 8h1v1h-1zM4 8h1v1h-1zM6 8h1v1h-1zM10 8h5v1h-5zM16 8h3v1h-3zM24 8h1v1h-1zM27 8h1v1h-1zM0 9h2v1h-2zM3 9h1v1h-1zM5 9h1v1h-1zM8 9h1v1h-1zM12 9h1v1h-1zM16 9h1v1h-1zM20 9h3v1h-3zM25 9h1v1h-1zM28 9h1v1h-1zM4 10h4v1h-4zM11 10h3v1h-3zM16 10h2v1h-2zM21 10h2v1h-2zM24 10h1v1h-1zM26 10h3v1h-3zM3 11h3v1h-3zM8 11h3v1h-3zM12 11h6v1h-6zM19 11h1v1h-1zM23 11h2v1h-2zM27 11h1v1h-1zM0 12h2v1h-2zM3 12h2v1h-2zM6 12h1v1h-1zM10 12h2v1h-2zM14 12h4v1h-4zM19 12h2v1h-2zM22 12h1v1h-1zM25 12h1v1h-1zM27 12h2v1h-2zM1 13h1v1h-1zM3 13h1v1h-1zM5 13h1v1h-1zM7 13h5v1h-5zM16 13h1v1h-1zM20 13h1v1h-1zM22 13h1v1h-1zM25 13h1v1h-1zM28 13h1v1h-1zM3 14h2v1h-2zM6 14h2v1h-2zM9 14h5v1h-5zM18 14h1v1h-1zM23 14h1v1h-1zM25 14h1v1h-1zM27 14h2v1h-2zM3 15h1v1h-1zM8 15h1v1h-1zM10 15h1v1h-1zM15 15h1v1h-1zM17 15h2v1h-2zM20 15h1v1h-1zM23 15h1v1h-1zM25 15h1v1h-1zM27 15h1v1h-1zM0 16h1v1h-1zM3 16h4v1h-4zM9 16h2v1h-2zM16 16h2v1h-2zM20 16h1v1h-1zM22 16h1v1h-1zM25 16h1v1h-1zM27 16h2v1h-2zM1 17h4v1h-4zM8 17h1v1h-1zM12 17h2v1h-2zM15 17h2v1h-2zM20 17h1v1h-1zM22 17h1v1h-1zM25 17h2v1h-2zM28 17h1v1h-1zM0 18h1v1h-1zM3 18h1v1h-1zM5 18h2v1h-2zM9 18h1v1h-1zM11 18h1v1h-1zM14 18h1v1h-1zM17 18h1v1h-1zM20 18h1v1h-1zM22 18h3v1h-3zM27 18h2v1h-2zM1 19h1v1h-1zM3 19h3v1h-3zM9 19h10v1h-10zM20 19h2v1h-2zM23 19h1v1h-1zM25 19h1v1h-1zM27 19h1v1h-1zM0 20h1v1h-1zM3 20h2v1h-2zM6 20h1v1h-1zM8 20h1v1h-1zM11 20h2v1h-2zM14 20h11v1h-11zM8 21h1v1h-1zM14 21h1v1h-1zM19 21h2v1h-2zM24 21h1v1h-1zM26 21h3v1h-3zM0 22h7v1h-7zM12 22h2v1h-2zM16 22h2v1h-2zM19 22h2v1h-2zM22 22h1v1h-1zM24 22h2v1h-2zM27 22h2v1h-2zM0 23h1v1h-1zM6 23h1v1h-1zM9 23h2v1h-2zM17 23h4v1h-4zM24 23h2v1h-2zM28 23h1v1h-1zM0 24h1v1h-1zM2 24h3v1h-3zM6 24h1v1h-1zM8 24h1v1h-1zM10 24h1v1h-1zM12 24h1v1h-1zM16 24h1v1h-1zM20 24h5v1h-5zM27 24h2v1h-2zM0 25h1v1h-1zM2 25h3v1h-3zM6 25h1v1h-1zM11 25h1v1h-1zM13 25h1v1h-1zM16 25h5v1h-5zM23 25h2v1h-2zM26 25h3v1h-3zM0 26h1v1h-1zM2 26h3v1h-3zM6 26h1v1h-1zM8 26h1v1h-1zM10 26h4v1h-4zM17 26h1v1h-1zM20 26h1v1h-1zM23 26h3v1h-3zM28 26h1v1h-1zM0 27h1v1h-1zM6 27h1v1h-1zM11 27h3v1h-3zM15 27h4v1h-4zM20 27h2v1h-2zM23 27h1v1h-1zM27 27h1v1h-1zM0 28h7v1h-7zM8 28h5v1h-5zM14 28h1v1h-1zM16 28h2v1h-2zM19 28h3v1h-3zM24 28h2v1h-2zM27 28h2v1h-2z"/></svg></div>
+    </div>
+    <div class="c-cuerpo">
+        <div><h1 class="c-titulo" id="c-titulo"></h1><ul class="c-lista" id="c-lista"></ul></div>
+        <div class="c-foto"><div class="marco" id="c-marco"></div><div class="c-pie-foto" id="c-pie-foto"></div></div>
+    </div>
+    <div class="c-pie"><div class="c-tiempo"><i id="c-tiempo"></i></div><div class="c-sigue" id="c-sigue"></div></div>
+</div>
+
+<div id="aviso" class="oculto"></div>
+
+<script type="module">
+    // ---------------------------------------------------------------- ajustes (vienen en la dirección)
+    const P = new URLSearchParams(location.search);
+    const entero = (v, def) => { const n = parseInt(v, 10); return Number.isFinite(n) ? n : def; };
+    const entre = (n, a, b) => Math.min(b, Math.max(a, n));
+    const MODO = P.get('modo') === 'anuncio' ? 'anuncio' : 'pantalla';
+    const ESTILO = MODO === 'pantalla' ? 'completa' : (P.get('estilo') === 'completa' ? 'completa' : 'franja');
+    const SEG = entre(entero(P.get('seg'), 25), 8, 120);
+    const TRANSP = entre(entero(P.get('transp'), MODO === 'pantalla' ? 0 : 15), 0, 60);
+    const CATS = (P.get('cats') || '').split(',').map(s => claveCat(s)).filter(Boolean);
+    const CACHE = 'menutv_datos_v2';
+    const CACHE_MIN = 15;                   // minutos que vale lo guardado antes de volver a pedir el menú a la base
+    const FB = 'https://www.gstatic.com/firebasejs/10.8.0/';
+    const CONFIG = { apiKey: 'AIzaSyBrVAO_tc3pU7wehVEX9q-JUMkSOkTAdG8', authDomain: 'bar-alaska.firebaseapp.com', projectId: 'bar-alaska',
+        storageBucket: 'bar-alaska.firebasestorage.app', messagingSenderId: '634346870517', appId: '1:634346870517:web:82d806af82d04d8c3297bc' };
+
+    // La app de la TV le pone a la página «MenuTV»: listo() = ya puede mostrarse, terminar() = ya se puede quitar, problema(texto)
+    const tv = window.MenuTV || null;
+    function avisarApp(nombre, texto) {
+        try { if (tv && typeof tv[nombre] === 'function') { if (texto === undefined) tv[nombre](); else tv[nombre](String(texto)); } } catch (e) { /* nada */ }
+    }
+    const estado = window.__menuTV = { modo: MODO, estilo: ESTILO, escenas: [], escena: null, platos: [], fase: 'cargando', listoEn: 0, finEn: 0 };
+
+    document.documentElement.style.setProperty('--fondo-alfa', String(1 - TRANSP / 100));
+    if (MODO === 'pantalla') document.body.classList.add('opaco');
+
+    // ---------------------------------------------------------------- platos (igual que el menú en línea)
+    function sinTildes(s) { return String(s == null ? '' : s).normalize('NFD').replace(/[\u0300-\u036f]/g, ''); }
+    function claveCat(s) { return sinTildes(s).toLowerCase().replace(/[_\s]+/g, ' ').trim(); }
+    function esTodoMayusculas(t) { return !!t && t === t.toUpperCase() && t !== t.toLowerCase(); }
+    function nombreBonito(s) {
+        const t = String(s == null ? '' : s).trim().replace(/\s+/g, ' ');
+        if (!esTodoMayusculas(t)) return t;
+        return t.toLowerCase().replace(/(^|[\s_-])(\p{L})/gu, (m, sep, letra) => sep + letra.toUpperCase());
+    }
+    function promoDePlato(d, precio) {
+        const cantidad = Math.floor(Number(d && d.promoCantidad)), total = Math.round(Number(d && d.promoPrecio)), base = Number(precio);
+        if (!(cantidad >= 2 && cantidad <= 20 && total > 0 && base > 0 && total < cantidad * base)) return null;
+        return { cantidad, precio: total };
+    }
+    const dinero = (n) => '₡' + Math.round(Number(n) || 0).toLocaleString('en-US');
+    const DE_FABRICA = ['REFRESCOS', 'CERVEZAS', 'COMIDAS', 'LICORES'];
+
+    // Arma las escenas: «Ofertas y promos» (si hay) y luego cada categoría con platos, en el orden del menú
+    function armarEscenas(productos, categorias) {
+        const porClave = new Map();
+        const registrar = (texto, docCat) => {
+            const clave = claveCat(texto);
+            if (!clave) return;
+            let c = porClave.get(clave);
+            if (!c) { c = { clave, nombre: nombreBonito(texto), soloControl: false, orden: null }; porClave.set(clave, c); }
+            if (docCat) {
+                if (docCat.soloControl === true) c.soloControl = true;
+                const o = docCat.orden != null && docCat.orden !== '' ? Number(docCat.orden) : NaN;
+                if (Number.isFinite(o) && (c.orden === null || o < c.orden)) c.orden = o;
+            }
+        };
+        const quitadas = new Set();
+        categorias.forEach(d => { if (d && d.eliminada === true && d.nombre != null) quitadas.add(claveCat(d.nombre)); });
+        categorias.forEach(d => { if (d && d.eliminada !== true && d.nombre != null) quitadas.delete(claveCat(d.nombre)); });
+        DE_FABRICA.forEach(n => { if (!quitadas.has(claveCat(n))) registrar(n, null); });
+        categorias.forEach(d => {
+            if (!d || d.eliminada === true) return;
+            const nombre = (typeof d.nombre === 'string' && d.nombre.trim()) ? d.nombre : (/^[A-Za-z0-9]{20}$/.test(d.id || '') ? '' : (d.id || ''));
+            registrar(nombre, d);
+        });
+        productos.forEach(d => { if (d && claveCat(d.categoria) !== 'ofertas') registrar(d.categoria, null); });
+
+        const platos = [];
+        productos.forEach(d => {
+            if (!d || d.disponible === false) return;                    // agotado
+            const guardada = String(d.categoria == null ? '' : d.categoria).trim();
+            const clave = claveCat(guardada);
+            if (clave === 'stock interno') return;
+            const catOculta = ((porClave.get(clave) || {}).soloControl === true);
+            if (d.soloControl === true || (d.soloControl !== false && catOculta)) return;    // solo para Control
+            const ofertaAntigua = clave === 'ofertas';
+            const enOferta = d.enOferta === true || ofertaAntigua;
+            const claveReal = ofertaAntigua ? claveCat(d.categoriaOriginal) : clave;
+            // Opciones del plato, igual que el menú en línea: la primera lista que tenga algo (variantes, extras o acompañamientos)
+            const cruda = ['variantes', 'extras', 'acompanamientos'].map(k => d[k]).find(l => Array.isArray(l) && l.length) || [];
+            const libres = cruda.filter(o => o && o.agotado !== true);
+            let precio = Number(d.precio) || 0, desde = false;
+            const porOpcion = precio === 0 && cruda.some(o => o && Number(o.precio) > 0);
+            if (porOpcion) {
+                // El precio depende de la opción (Entero / Medio): «Desde» la más barata de las que quedan
+                const precios = libres.map(o => Number(o.precio) || 0).filter(n => n > 0);
+                if (!precios.length) return;                             // se acabaron todas sus opciones
+                precio = Math.min(...precios); desde = Math.max(...precios) > precio;
+            } else if (!(precio > 0)) return;
+            // Lo que el cliente puede escoger (sin las agotadas). En un plato normal son acompañamientos: +₡ si cuestan
+            const opciones = libres.filter(o => String(o.nombre || '').trim())
+                .map(o => ({ nombre: String(o.nombre).trim(), precio: Number(o.precio) || 0, imagen: typeof o.imagenUrl === 'string' ? o.imagenUrl.trim() : '' }));
+            // Si alguno de sus acompañamientos tiene foto, el plato sale en dos partes: el plato y después sus acompañamientos con fotos
+            const acomp = !porOpcion && opciones.some(o => o.imagen);
+            const antes = Number(d.precioOriginal) || 0;
+            platos.push({
+                id: d.id, nombre: String(d.nombre || '').trim(), descripcion: String(d.descripcion || '').trim(),
+                precio, desde, antes: enOferta && antes > precio ? antes : 0, enOferta, promo: promoDePlato(d, porOpcion ? 0 : precio),
+                opciones, porOpcion, acomp,
+                imagen: (typeof d.imagenUrl === 'string' && d.imagenUrl.trim()) || (typeof d.imagen === 'string' && d.imagen.trim()) || '',
+                clave: enOferta ? 'ofertas' : clave, claveReal, orden: d.orden
+            });
+        });
+        const porOrden = (a, b) => (Number(a.orden ?? 999) - Number(b.orden ?? 999)) || a.nombre.localeCompare(b.nombre, 'es', { numeric: true, sensitivity: 'base' });
+
+        const escenas = [];
+        const especiales = platos.filter(p => p.enOferta || p.promo).sort(porOrden);
+        if (especiales.length && (!CATS.length || CATS.includes('ofertas'))) escenas.push({ clave: 'ofertas', titulo: 'Ofertas y promos', platos: especiales });
+        const cats = [...porClave.values()].filter(c => c.clave !== 'ofertas').sort((a, b) => {
+            const ao = a.orden === null ? Infinity : a.orden, bo = b.orden === null ? Infinity : b.orden;
+            return (ao === bo ? 0 : ao < bo ? -1 : 1) || a.nombre.localeCompare(b.nombre, 'es', { numeric: true, sensitivity: 'base' });
+        });
+        cats.forEach(c => {
+            if (CATS.length && !CATS.includes(c.clave)) return;
+            const lista = platos.filter(p => p.clave === c.clave && p.nombre).sort(porOrden);
+            if (lista.length) escenas.push({ clave: c.clave, titulo: c.nombre, platos: lista });
+        });
+        return escenas;
+    }
+
+    // ---------------------------------------------------------------- datos: de lo guardado o de la base
+    function leerGuardado() {
+        try { const g = JSON.parse(localStorage.getItem(CACHE) || 'null'); return g && Array.isArray(g.productos) ? g : null; } catch (e) { return null; }
+    }
+    function guardar(productos, categorias) {
+        try { localStorage.setItem(CACHE, JSON.stringify({ t: Date.now(), productos, categorias })); } catch (e) { /* lleno: se pide la próxima vez */ }
+    }
+    // Solo lo que se usa en la pantalla (así lo guardado pesa poco)
+    const CAMPOS = ['nombre', 'categoria', 'categoriaOriginal', 'precio', 'precioOriginal', 'descripcion', 'disponible', 'orden', 'enOferta', 'soloControl',
+        'promoCantidad', 'promoPrecio', 'imagen', 'imagenUrl', 'variantes', 'extras', 'acompanamientos'];
+    function recortar(id, d) {
+        const o = { id };
+        CAMPOS.forEach(k => {
+            if (d[k] === undefined) return;
+            o[k] = Array.isArray(d[k]) ? d[k].filter(x => x && typeof x === 'object').map(x => {
+                const r = { nombre: String(x.nombre == null ? '' : x.nombre).trim(), precio: Number(x.precio) || 0 };
+                if (x.agotado === true) r.agotado = true;
+                if (typeof x.imagenUrl === 'string' && x.imagenUrl.trim()) r.imagenUrl = x.imagenUrl.trim();
+                return r;
+            }) : d[k];
+        });
+        return o;
+    }
+    let fs = null;
+    async function base() {
+        if (fs) return fs;
+        const [{ initializeApp }, F] = await Promise.all([import(FB + 'firebase-app.js'), import(FB + 'firebase-firestore.js')]);
+        fs = { db: F.getFirestore(initializeApp(CONFIG)), F };
+        return fs;
+    }
+    async function pedirMenu() {
+        const { db, F } = await base();
+        const [p, c] = await Promise.all([F.getDocs(F.collection(db, 'productos')), F.getDocs(F.collection(db, 'categorias'))]);
+        const productos = [], categorias = [];
+        p.forEach(d => productos.push(recortar(d.id, d.data())));
+        c.forEach(d => categorias.push(Object.assign({ id: d.id }, { nombre: d.data().nombre, soloControl: d.data().soloControl, orden: d.data().orden, eliminada: d.data().eliminada })));
+        guardar(productos, categorias);
+        return { productos, categorias };
+    }
+    // Para un anuncio: lo guardado si es reciente (así casi nunca se gasta la cuota de lecturas); si no, se pide.
+    async function datosParaAnuncio() {
+        const g = leerGuardado();
+        if (g && Date.now() - g.t < CACHE_MIN * 60000) return g;
+        try { return await pedirMenu(); } catch (e) { if (g) return g; throw e; }
+    }
+
+    // ---------------------------------------------------------------- ayudas de dibujo
+    const esc = (t) => String(t == null ? '' : t).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+    const textoPrecio = (p) => (p.desde ? 'Desde ' : '') + dinero(p.precio);
+    const textoPromo = (p) => p.promo ? `${p.promo.cantidad} por ${dinero(p.promo.precio)}` : (p.enOferta ? 'Oferta' : '');
+    // La fila «Acompañamientos: [Papas fritas] [Papas mechudas +₡500]…» (u «Opciones: [Entero ₡9,000] [Medio ₡5,000]»)
+    function htmlOpciones(p, clase, lineas) {
+        if (!p.opciones || !p.opciones.length) return '';
+        const fichas = p.opciones.map(o => {
+            const extra = o.precio > 0 ? (p.porOpcion ? '' : '+') + dinero(o.precio) : '';
+            return `<span class="opc">${esc(o.nombre)}${extra ? `<b>${extra}</b>` : ''}</span>`;
+        }).join('');
+        return `<div class="${clase}"><span class="opc-t">${p.porOpcion ? 'Opciones' : 'Acompañamientos'}</span>`
+            + `<div class="opc-l" data-opc="${lineas || 2}">${fichas}<span class="opc mas oculto"></span></div></div>`;
+    }
+    // Deja las opciones que caben enteras en sus líneas (data-opc = cuántas) y cuenta las demás en «+2 más».
+    // Se repite si las letras terminan de cargar después.
+    function ajustarOpciones(raiz) {
+        (raiz || document).querySelectorAll('[data-opc]').forEach(lista => {
+            const maximo = Number(lista.dataset.opc) || 1;
+            const fichas = [...lista.querySelectorAll('.opc:not(.mas)')];
+            const mas = lista.querySelector('.opc.mas');
+            fichas.forEach(f => f.classList.remove('oculto'));
+            mas.classList.add('oculto');
+            const ancho = lista.clientWidth;
+            if (!ancho) return;                                          // todavía no se ve: se ajusta cuando se muestre
+            const visibles = () => [...lista.children].filter(el => !el.classList.contains('oculto'));
+            const seSale = () => {
+                const v = visibles();
+                return new Set(v.map(el => el.offsetTop)).size > maximo || v.some(el => el.offsetLeft + el.offsetWidth > ancho + 1);
+            };
+            let fuera = 0;
+            while (seSale() && fuera < fichas.length) {
+                fichas[fichas.length - 1 - fuera].classList.add('oculto');
+                fuera++;
+                mas.textContent = '+' + fuera + ' más';
+                mas.classList.remove('oculto');
+            }
+        });
+    }
+    // La fila de fotos de acompañamientos de la franja: las que no caben se cuentan en la última («+2 más»)
+    function ajustarFotosAcomp(raiz) {
+        (raiz || document).querySelectorAll('[data-acomp]').forEach(lista => {
+            const cuadros = [...lista.querySelectorAll('.acomp:not(.mas)')];
+            const mas = lista.querySelector('.acomp.mas');
+            cuadros.forEach(c => c.classList.remove('oculto'));
+            mas.classList.add('oculto');
+            const ancho = lista.clientWidth;
+            if (!ancho) return;
+            const seSale = () => [...lista.children].some(el => !el.classList.contains('oculto') && el.offsetLeft + el.offsetWidth > ancho + 1);
+            let fuera = 0;
+            while (seSale() && fuera < cuadros.length) {
+                cuadros[cuadros.length - 1 - fuera].classList.add('oculto');
+                fuera++;
+                mas.querySelector('.inicial').textContent = '+' + fuera;
+                mas.classList.remove('oculto');
+            }
+        });
+    }
+    // Un nombre largo en la franja («Hamburguesa sencilla con papas») se achica para que se lea entero, en vez de cortarse con «…»
+    function ajustarNombres(raiz) {
+        (raiz || document).querySelectorAll('.f-nombre').forEach(n => {
+            n.style.fontSize = '';
+            if (!n.clientWidth || n.scrollWidth <= n.clientWidth) return;
+            const base = parseFloat(getComputedStyle(n).fontSize);
+            n.style.fontSize = Math.max(base * .6, base * n.clientWidth / n.scrollWidth * .98) + 'px';
+        });
+    }
+    if (document.fonts && document.fonts.addEventListener) document.fonts.addEventListener('loadingdone', () => { ajustarNombres(document); ajustarOpciones(document); ajustarFotosAcomp(document); });
+    const letrasListas = () => Promise.race([document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve(), espera(1500)]);
+    function foto(p) {
+        const inicial = esc((p.nombre || '?').trim().charAt(0).toUpperCase());
+        return `<div class="foto"><span class="inicial">${inicial}</span>${p.imagen ? `<img src="${esc(p.imagen)}" alt="" onerror="this.remove()">` : ''}</div>`;
+    }
+    function precargar(urls, ms) {
+        return new Promise(res => {
+            const lista = urls.filter(Boolean);
+            let faltan = lista.length;
+            if (!faltan) return res();
+            const t = setTimeout(res, ms);
+            lista.forEach(u => { const im = new Image(); im.onload = im.onerror = () => { if (--faltan === 0) { clearTimeout(t); res(); } }; im.src = u; });
+        });
+    }
+    const espera = (ms) => new Promise(r => setTimeout(r, ms));
+    function correrBarra(el, ms) {
+        el.style.transition = 'none'; el.style.transform = 'scaleX(1)';
+        void el.offsetWidth;
+        el.style.transition = `transform ${ms}ms linear`; el.style.transform = 'scaleX(0)';
+    }
+    // Qué parte del menú toca en este anuncio: va rotando las escenas, y dentro de una escena larga, los platos
+    function turno() {
+        const t = entero(P.get('turno'), NaN);
+        if (Number.isFinite(t) && t >= 0) return t;
+        let n = 0;
+        try { n = entero(localStorage.getItem('menutv_turno'), 0); localStorage.setItem('menutv_turno', String(n + 1)); } catch (e) { /* nada */ }
+        return n;
+    }
+    function elegir(escenas, n, cuantos) {
+        const escena = escenas[n % escenas.length];
+        const vuelta = Math.floor(n / escenas.length);
+        const inicio = (vuelta * cuantos) % escena.platos.length;
+        const platos = [];
+        for (let i = 0; i < Math.min(cuantos, escena.platos.length); i++) platos.push(escena.platos[(inicio + i) % escena.platos.length]);
+        return { escena, platos, inicio };
+    }
+
+    // ---------------------------------------------------------------- tiempos y acompañamientos con foto
+    // Un plato con acompañamientos con foto se queda casi el doble: primero el plato (55 %) y después sus acompañamientos
+    const PESO_ACOMP = 1.8, PARTE_PLATO = .55;
+    const peso = (p) => p.acomp ? PESO_ACOMP : 1;
+    function repartir(platos, util) {
+        const total = platos.reduce((s, p) => s + peso(p), 0) || 1;
+        return platos.map(p => Math.floor(util * peso(p) / total));
+    }
+    const fotosAcomp = (platos) => platos.flatMap(p => p.acomp ? p.opciones.map(o => o.imagen) : []);
+    // Pasa por un plato: si tiene acompañamientos con foto, a la mitad cambia a ellos (alCambiar)
+    async function pasarPlato(p, ms, extra, alCambiar) {
+        if (!p.acomp) return espera(ms + extra);
+        const a = Math.floor(ms * PARTE_PLATO);
+        await espera(a + extra);
+        alCambiar();
+        estado.parte = 'acompañamientos';
+        await espera(ms - a);
+    }
+    function fotoAcomp(o, clasePrecio) {
+        const inicial = esc((o.nombre || '?').trim().charAt(0).toUpperCase());
+        return `<div class="foto"><span class="inicial">${inicial}</span>${o.imagen ? `<img src="${esc(o.imagen)}" alt="" onerror="this.remove()">` : ''}`
+            + `${o.precio > 0 ? `<span class="${clasePrecio}">+${dinero(o.precio)}</span>` : ''}</div>`;
+    }
+    // Franja: una fila de fotos con su nombre
+    function htmlAcompFranja(p) {
+        return `<div class="f-acomp"><div class="opc-t">Acompañamientos</div><div class="f-acomp-l" data-acomp>`
+            + p.opciones.map(o => `<div class="acomp">${fotoAcomp(o, 'acomp-p')}<div class="acomp-n">${esc(o.nombre)}</div></div>`).join('')
+            + '<div class="acomp mas oculto"><div class="foto"><span class="inicial"></span></div><div class="acomp-n">más</div></div></div></div>';
+    }
+    // Pantalla completa: las fotos llenan el marco de la foto del plato, en cuadrícula (hasta 9; si hay más, el último cuadro dice «+N más»)
+    function htmlAcompCompleta(p, i) {
+        const n = p.opciones.length;
+        const lista = n > 9 ? p.opciones.slice(0, 8) : p.opciones;
+        const cuadros = lista.length + (n > 9 ? 1 : 0);
+        const col = cuadros <= 3 ? cuadros : cuadros === 4 ? 2 : 3;
+        const fil = Math.ceil(cuadros / col);
+        return `<div class="c-acomp" data-i="${i}" style="grid-template-columns:repeat(${col},minmax(0,1fr));grid-template-rows:repeat(${fil},minmax(0,1fr))">`
+            + lista.map(o => `<div class="c-cuadro">${fotoAcomp(o, 'c-cuadro-p')}<div class="c-cuadro-n">${esc(o.nombre)}</div></div>`).join('')
+            + (n > 9 ? `<div class="c-cuadro mas">+${n - 8} más</div>` : '') + '</div>';
+    }
+
+    // ---------------------------------------------------------------- anuncio en franja
+    async function anuncioFranja(escenas) {
+        const util = SEG * 1000 - 1400;                                   // lo que queda sin contar la entrada y la salida
+        const cuantos = entre(Math.floor(util / 4500), 1, 6);
+        const { escena, platos } = elegir(escenas, turno(), cuantos);
+        const tiempos = repartir(platos, util);
+        Object.assign(estado, { escena: escena.titulo, platos: platos.map(p => p.nombre), tiempos });
+        const esc_ = document.getElementById('f-escenario');
+        esc_.innerHTML = platos.map((p, i) => {
+            const conFichas = !p.acomp && p.opciones && p.opciones.length;
+            return `<div class="f-plato${conFichas ? ' con-opc' : ''}${p.acomp ? ' con-acomp' : ''}" data-i="${i}" style="--dur:${tiempos[i] + 700}ms">${foto(p)}`
+                + `<div class="f-texto"><div class="f-cat">${esc(escena.titulo)}</div><div class="f-nombre">${esc(p.nombre)}</div>`
+                + `<div class="f-desc">${esc(p.descripcion)}</div></div>`
+                + `<div class="f-precio">${p.antes ? `<div class="antes precio">${dinero(p.antes)}</div>` : ''}<div class="precio">${textoPrecio(p)}</div>`
+                + `${textoPromo(p) ? `<span class="marca-promo">${esc(textoPromo(p))}</span>` : ''}</div>`
+                + `${conFichas ? htmlOpciones(p, 'f-opc', 2) : ''}${p.acomp ? htmlAcompFranja(p) : ''}</div>`;
+        }).join('');
+        await precargar(['tv-logo.webp', ...platos.map(p => p.imagen), ...fotosAcomp(platos)], 6000);
+        const franja = document.getElementById('franja');
+        franja.classList.remove('oculto');
+        void franja.offsetWidth;
+        await letrasListas();
+        ajustarNombres(esc_);
+        ajustarOpciones(esc_);
+        ajustarFotosAcomp(esc_);
+        avisarApp('listo');
+        estado.fase = 'mostrando'; estado.listoEn = Date.now();
+        franja.classList.add('dentro');
+        correrBarra(document.getElementById('f-tiempo'), SEG * 1000 - 700);
+        const fichas = [...esc_.children];
+        for (let i = 0; i < fichas.length; i++) {
+            if (i > 0) { fichas[i - 1].classList.remove('ve'); fichas[i - 1].classList.add('se-va'); }
+            fichas[i].classList.add('ve');
+            estado.actual = platos[i].nombre; estado.parte = 'plato';
+            await pasarPlato(platos[i], tiempos[i], i === 0 ? 700 : 0, () => fichas[i].classList.add('fase-b'));
+        }
+        franja.classList.remove('dentro'); franja.classList.add('fuera');
+        await espera(650);
+        terminar();
+    }
+
+    // ---------------------------------------------------------------- pantalla completa (anuncio o pantalla)
+    function pintarCompleta(escena, platos, tiempos, sigue) {
+        document.getElementById('c-titulo').textContent = escena.titulo;
+        const lista = document.getElementById('c-lista');
+        lista.innerHTML = platos.map((p, i) => `<li data-i="${i}"><span class="n">${esc(p.nombre)}</span>`
+            + `${textoPromo(p) ? `<span class="marca-promo">${esc(textoPromo(p))}</span>` : ''}<span class="puntos"></span><span class="precio">${textoPrecio(p)}</span></li>`).join('')
+            + '<span class="c-marcador" id="c-marcador"></span>';
+        document.getElementById('c-marco').innerHTML = platos.map((p, i) => foto(p).replace('class="foto"', `class="foto" data-i="${i}" style="--dur:${(tiempos[i] || 5000) + 800}ms"`)).join('')
+            + platos.map((p, i) => p.acomp ? htmlAcompCompleta(p, i) : '').join('');
+        document.getElementById('c-sigue').textContent = sigue ? 'Sigue: ' + sigue : '';
+    }
+    function destacar(platos, i) {
+        const items = [...document.querySelectorAll('#c-lista li')];
+        items.forEach((li, k) => li.classList.toggle('activo', k === i));
+        document.querySelectorAll('#c-marco > .foto').forEach((f, k) => f.classList.toggle('destacada', k === i));
+        document.querySelectorAll('#c-marco > .c-acomp').forEach(a => a.classList.remove('activo'));
+        const li = items[i], m = document.getElementById('c-marcador');
+        if (li && m) { m.style.height = li.offsetHeight * .62 + 'px'; m.style.transform = `translateY(${li.offsetTop + li.offsetHeight * .19}px)`; }
+        const p = platos[i];
+        const conFichas = !p.acomp && p.opciones && p.opciones.length;
+        const pie = document.getElementById('c-pie-foto');
+        pie.innerHTML = `<div style="min-width:0;flex:1"><span class="n">${esc(p.nombre)}</span>${p.descripcion ? `<span class="d">${esc(p.descripcion)}</span>` : ''}`
+            + `${conFichas ? htmlOpciones(p, 'c-opc', 1) : ''}</div>`;
+        ajustarOpciones(pie);
+        estado.actual = p.nombre; estado.parte = 'plato';
+    }
+    // Segunda parte de un plato con acompañamientos con foto: el marco pasa a las fotos de los acompañamientos
+    function mostrarAcomp(platos, i) {
+        const a = document.querySelector(`#c-marco > .c-acomp[data-i="${i}"]`);
+        if (a) a.classList.add('activo');
+        const f = document.querySelector(`#c-marco > .foto[data-i="${i}"]`);
+        if (f) f.classList.remove('destacada');
+        document.getElementById('c-pie-foto').innerHTML = `<div style="min-width:0;flex:1"><span class="n">${esc(platos[i].nombre)}</span><span class="d acomp-d">Acompañamientos</span></div>`;
+    }
+    async function pasarPorPlatos(platos, tiempos, cuantos, extraPrimero) {
+        for (let i = 0; i < cuantos; i++) {
+            destacar(platos, i);
+            await pasarPlato(platos[i], tiempos[i], i === 0 ? extraPrimero : 0, () => mostrarAcomp(platos, i));
+        }
+    }
+    async function mostrarEscenaCompleta(escena, platos, porPlato, sigue, alEntrar) {
+        const tiempos = platos.map(p => Math.round(porPlato * peso(p)));
+        estado.tiempos = tiempos;
+        pintarCompleta(escena, platos, tiempos, sigue);
+        await precargar([...platos.map(p => p.imagen), ...fotosAcomp(platos)], 6000);
+        const c = document.getElementById('completa');
+        c.classList.remove('oculto', 'fuera');
+        void c.offsetWidth;
+        if (alEntrar) alEntrar();
+        c.classList.add('dentro');
+        correrBarra(document.getElementById('c-tiempo'), tiempos.reduce((s, t) => s + t, 0) + 600);
+        await pasarPorPlatos(platos, tiempos, platos.length, 600);
+    }
+    async function anuncioCompleto(escenas) {
+        const util = SEG * 1000 - 1200;
+        const { escena, platos } = elegir(escenas, turno(), 7);
+        // La lista muestra hasta 7 platos de la escena; se destacan los primeros que alcancen en el tiempo del anuncio
+        const cuantos = entre(Math.floor(util / 4000), 1, platos.length);
+        const tiempos = repartir(platos.slice(0, cuantos), util);
+        Object.assign(estado, { escena: escena.titulo, platos: platos.map(p => p.nombre), tiempos });
+        pintarCompleta(escena, platos, tiempos, '');
+        await precargar(['tv-logo.webp', ...platos.slice(0, cuantos).map(p => p.imagen), ...fotosAcomp(platos.slice(0, cuantos))], 6000);
+        const c = document.getElementById('completa');
+        c.classList.remove('oculto');
+        void c.offsetWidth;
+        avisarApp('listo');
+        estado.fase = 'mostrando'; estado.listoEn = Date.now();
+        c.classList.add('dentro');
+        correrBarra(document.getElementById('c-tiempo'), SEG * 1000 - 600);
+        await pasarPorPlatos(platos, tiempos, cuantos, 600);
+        c.classList.remove('dentro'); c.classList.add('fuera');
+        await espera(550);
+        terminar();
+    }
+
+    function terminar() {
+        estado.fase = 'terminado'; estado.finEn = Date.now();
+        document.getElementById('franja').classList.add('oculto');
+        document.getElementById('completa').classList.add('oculto');
+        avisarApp('terminar');
+    }
+    function aviso(texto) { const a = document.getElementById('aviso'); a.textContent = texto; a.classList.remove('oculto'); }
+
+    // ---------------------------------------------------------------- modo pantalla: pasa por todo el menú sin parar
+    async function pantallaSinFin() {
+        let datos = leerGuardado();
+        let escenas = datos ? armarEscenas(datos.productos, datos.categorias) : [];
+        // En vivo: si cambia un precio o se agota algo, la próxima escena ya sale así (solo se leen los cambios)
+        let conectado = false, ultimoIntento = 0;
+        async function conectar() {
+            ultimoIntento = Date.now();
+            try {
+                const { db, F } = await base();
+                let prods = null, cats = null;
+                const rearmar = () => { if (prods && cats) { escenas = armarEscenas(prods, cats); estado.escenas = escenas.map(e => e.titulo); guardar(prods, cats); } };
+                F.onSnapshot(F.collection(db, 'productos'), s => { prods = []; s.forEach(d => prods.push(recortar(d.id, d.data()))); rearmar(); });
+                F.onSnapshot(F.collection(db, 'categorias'), s => { cats = []; s.forEach(d => cats.push({ id: d.id, nombre: d.data().nombre, soloControl: d.data().soloControl, orden: d.data().orden, eliminada: d.data().eliminada })); rearmar(); });
+                conectado = true;
+            } catch (e) { console.warn('Menú TV: sin conexión con la base', e); }
+        }
+        await conectar();
+        let n = 0;
+        for (;;) {
+            if (!escenas.length) {
+                aviso('Cargando el menú…');
+                if (!conectado && Date.now() - ultimoIntento > 30000) await conectar();
+                await espera(3000);
+                continue;
+            }
+            document.getElementById('aviso').classList.add('oculto');
+            estado.escenas = escenas.map(e => e.titulo);
+            const escena = escenas[n % escenas.length];
+            const sigue = escenas.length > 1 ? escenas[(n + 1) % escenas.length].titulo : '';
+            const platos = escena.platos.slice(0, 7);
+            Object.assign(estado, { escena: escena.titulo, platos: platos.map(p => p.nombre), fase: 'mostrando' });
+            await mostrarEscenaCompleta(escena, platos, 5000, sigue);
+            const c = document.getElementById('completa');
+            c.classList.remove('dentro'); c.classList.add('fuera');
+            await espera(600);
+            n++;
+        }
+    }
+
+    // ---------------------------------------------------------------- arranque
+    (async () => {
+        if (MODO === 'pantalla') return pantallaSinFin();
+        let datos;
+        try { datos = await datosParaAnuncio(); } catch (e) {
+            avisarApp('problema', 'No se pudo leer el menú: ' + (e && e.message ? e.message : e));
+            return terminar();
+        }
+        const escenas = armarEscenas(datos.productos, datos.categorias);
+        estado.escenas = escenas.map(e => e.titulo);
+        if (!escenas.length) { avisarApp('problema', 'No hay platos disponibles para mostrar'); return terminar(); }
+        try {
+            if (ESTILO === 'completa') await anuncioCompleto(escenas); else await anuncioFranja(escenas);
+        } catch (e) {
+            avisarApp('problema', 'Error en el anuncio: ' + (e && e.message ? e.message : e));
+            terminar();
+        }
+    })();
+</script>
+</body>
+</html>
